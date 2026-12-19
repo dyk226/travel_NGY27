@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#d8432c">
+<meta name="theme-color" content="#4a90e2">
 <title>나고야 여행 준비</title>
 <script>
 /* ▼▼▼ 여기만 채우면 돼요 (설정방법.md 5번) ▼▼▼ */
@@ -25,7 +25,7 @@ window.APP_CONFIG={
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#141110);--ink:light-dark(#1d1917,#f3eee9);--mute:light-dark(#6b625c,#b0a69e);
 --line:light-dark(#ebe4de,#2f2926);--soft:light-dark(#fbf6f2,#1d1816);
---red:#d8432c;--redink:light-dark(#b8321d,#ff8a74);--teal:light-dark(#1f6f67,#5fc2b6);--tealbg:light-dark(#e5f3f1,#16302d);
+--red:#2f6fdb;--redink:light-dark(#1f56b8,#8db8ff);--teal:light-dark(#1f6f67,#5fc2b6);--tealbg:light-dark(#e5f3f1,#16302d);
 --gold:#f4b400;--goldbg:light-dark(#fff4d1,#3a2f0c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -298,7 +298,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const won=n=>(n<0?'-':'')+'₩'+Math.round(Math.abs(n)).toLocaleString('ko-KR');
 const yen=n=>(n<0?'-':'')+'¥'+Math.round(Math.abs(n)).toLocaleString('ko-KR');
 const DAYS=[{d:'2027-01-04',l:'1/4 (월)',t:'1일차'},{d:'2027-01-05',l:'1/5 (화)',t:'2일차'},{d:'2027-01-06',l:'1/6 (수)',t:'3일차'},{d:'2027-01-07',l:'1/7 (목)',t:'4일차'}];
-const TYPES={항공:'#5b6ee1',이동:'#8a8f98',숙소:'#1f6f67',관광:'#d8432c',식당:'#e08a00',카페:'#a0663c',쇼핑:'#b5469b',기타:'#6b625c'};
+const TYPES={항공:'#5b6ee1',이동:'#8a8f98',숙소:'#1f6f67',관광:'#2f6fdb',식당:'#e08a00',카페:'#a0663c',쇼핑:'#b5469b',기타:'#6b625c'};
 const CATS=['식비','교통','입장료','쇼핑','숙소','기타'];
 const GROUPS=[{g:'D-90~30',due:'2026-12-05'},{g:'D-15',due:'2026-12-20'},{g:'D-7',due:'2026-12-28'},{g:'D-3',due:'2027-01-01'},{g:'D-1',due:'2027-01-03'},{g:'D-Day',due:'2027-01-04'},{g:'있으면 좋은 것',due:''}];
 const S={settings:{},members:[],expenses:[],items:[],checks:[],budget:[]};
