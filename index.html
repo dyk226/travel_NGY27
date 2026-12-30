@@ -184,7 +184,13 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal);margin:0}
 <div class="blk">
 <div class="row"><h3>멤버별 챙길 돈</h3><span class="muted">줄을 누르면 고칠 수 있어요</span></div>
 <div class="tbl"><table><thead><tr><th>이름</th><th class="n">낸 공금</th></tr></thead><tbody id="ppl"></tbody></table></div>
-<div id="myWallet"></div>
+</div>
+<div class="blk">
+<div class="row"><h3>내 지갑 장부 <span class="chip">나만 보여요</span></h3><button class="btn s" id="b-wallet" type="button">처음 가진 돈</button></div>
+<div class="big" id="myBig"></div>
+<p class="muted" id="myInfo"></p>
+<div class="acts" style="justify-content:flex-start"><button class="btn p s" id="b-myspend" type="button">내 지출 추가</button><button class="btn s" id="b-myex" type="button">환전 기록</button><button class="btn s" id="b-mymove" type="button">현금↔카드</button></div>
+<div class="list" id="myLog"></div>
 </div>
 <div class="blk">
 <div class="row"><h3>지출 기록</h3><button class="btn p" id="b-exp" type="button">지출 추가</button></div>
@@ -285,6 +291,26 @@ function budgetPerPerson(lines,n,rate100){
   let jpy=0;for(const l of lines){const a=+l.jpy||0;jpy+=l.per==='g'?(n?a/n:0):a}
   return {jpy,krw:jpy*(+rate100||0)/100};
 }
+function myLedger(me,w,exps){
+  const rows=[];
+  for(const [id,l] of Object.entries(w.log||{})){
+    if(!l)continue;const j=+l.jpy||0;
+    if(l.type==='exchange')rows.push({id,kind:'ex',date:l.date,at:l.at,cash:l.to==='cash'?j:0,card:l.to==='cash'?0:j,rate:+l.rate100||0,jpy:j,to:l.to});
+    else if(l.type==='move')rows.push({id,kind:'move',date:l.date,at:l.at,cash:l.dir==='card2cash'?j:-j,card:l.dir==='card2cash'?-j:j,jpy:j,dir:l.dir});
+  }
+  for(const e of exps){
+    if(!me||e.payer!==me||e.cur==='KRW')continue;const j=+e.amount||0;
+    rows.push({id:e.id,kind:'spend',date:e.date==='pre'?'2027-01-03':e.date,at:e.at,title:e.title,method:e.method||'',cash:e.method==='cash'?-j:0,card:e.method==='card'?-j:0,jpy:j});
+  }
+  rows.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||(a.at||0)-(b.at||0));
+  let cash=+w.cash||0,card=+w.card||0,spent=0,exKRW=0,exJPY=0,unset=0;
+  for(const r of rows){
+    cash+=r.cash;card+=r.card;r.cashBal=cash;r.cardBal=card;
+    if(r.kind==='spend'){if(r.method==='cash'||r.method==='card')spent+=r.jpy;else if(!r.method)unset++}
+    if(r.kind==='ex'){exKRW+=r.jpy*r.rate/100;exJPY+=r.jpy}
+  }
+  return {rows,cash,card,spent,exKRW,exJPY,avg:exJPY?exKRW/exJPY*100:0,unset};
+}
 /*ENDCALC*/
 </script>
 <script>
@@ -372,11 +398,21 @@ function renderMoney(){
     <div class="acts"><button class="btn s t" id="b-usebud" type="button">${won(Math.ceil(bp.krw/10000)*10000)}으로 공금 걷기 시작</button></div>`
     :`<div class="empty">예: 식비 1인 ¥8,000 · 교통 1인 ¥3,000 · 간식 전체 ¥4,000</div>`;
   $('ppl').innerHTML=S.members.map(m=>{const c=F.contrib[m.id]||0;return `<tr class="click" data-mem="${esc(m.id)}"><td><b>${esc(m.name)}</b></td><td class="n">${c?won(c):'<span class="chip y">아직</span>'}</td></tr>`}).join('')||`<tr><td colspan="2" class="muted">멤버를 추가해 주세요.</td></tr>`;
-  const w=S.wallet,cash=+w.cash||0,card=+w.card||0,myC=myMid?(F.contrib[myMid]||0):0;
-  $('myWallet').innerHTML=`<div class="card" style="margin-top:12px"><div class="top"><b>내 개인 돈 <span class="chip">나만 보여요</span></b><button class="btn s" id="b-wallet" type="button">${cash||card?'수정':'입력'}</button></div>
-    <div class="kv"><span>개인 엔화 현금</span><b>${yen(cash)}</b></div><div class="kv"><span>개인 엔화 카드</span><b>${yen(card)}</b></div>
-    <div class="kv"><span>합계</span><b>${yen(cash+card)}${rate?' ≈ '+won((cash+card)*rate/100):''}</b></div>
-    ${myMid&&rate?`<div class="muted">낸 공금까지 합친 내 총 예산 약 ${won(myC+(cash+card)*rate/100)}</div>`:''}</div>`;
+  const L=myLedger(myMid,S.wallet,S.expenses),c0=+S.wallet.cash||0,k0=+S.wallet.card||0;
+  const sg=v=>(v>0?'+':v<0?'−':'')+yen(Math.abs(v));
+  const bal=(a,b)=>`<div class="muted">남은 돈 · 현금 ${a<0?'−':''}${yen(Math.abs(a))} · 카드 ${b<0?'−':''}${yen(Math.abs(b))}</div>`;
+  $('myBig').innerHTML=[[L.cash,'남은 현금'],[L.card,'카드 잔액'],[L.spent,'내 돈으로 쓴 돈']].map(([v,t])=>`<div><b ${v<0?'style="color:var(--redink)"':''}>${v<0?'−':''}${yen(Math.abs(v))}</b><span>${t}</span></div>`).join('');
+  $('myInfo').textContent=[L.exJPY?`환전 ${yen(L.exJPY)} (≈${won(L.exKRW)}) · 평균 100엔당 ${rateTxt(L.avg)}`:'',
+    L.unset?`결제 수단이 없는 지출 ${L.unset}건은 아직 안 뺐어요. 눌러서 골라 주세요.`:'',
+    L.cash<0||L.card<0?'잔액이 마이너스예요. 환전·인출 기록이 빠졌는지 확인해 주세요.':''].filter(Boolean).join(' · ');
+  const first=c0||k0?`<div class="card"><div class="top"><b>처음 가진 돈</b></div>${bal(c0,k0)}</div>`:'';
+  $('myLog').innerHTML=first+L.rows.map(r=>{
+    let t,a,d,attr;
+    if(r.kind==='ex'){t=r.to==='cash'?'환전 → 현금':'환전 → 카드';a=sg(r.jpy);d=`100엔당 ${rateTxt(r.rate)} · ≈${won(r.jpy*r.rate/100)}`;attr=`data-my="${esc(r.id)}"`}
+    else if(r.kind==='move'){t=r.dir==='card2cash'?'카드 → 현금 인출':'현금 → 카드 충전';a=yen(r.jpy);d='';attr=`data-my="${esc(r.id)}"`}
+    else{t=r.title||'지출';a=sg(-r.jpy);d=r.method==='cash'?'현금 결제':r.method==='card'?'카드 결제':r.method?'기타 (장부에서 안 뺌)':'결제 수단 선택 필요';attr=`data-exp="${esc(r.id)}"`}
+    return `<button class="card" style="text-align:left;cursor:pointer;width:100%" type="button" ${attr}><div class="top"><b>${esc(t)}</b><span class="amt">${a}</span></div><div class="muted">${esc([r.date,d].filter(Boolean).join(' · '))}</div>${bal(r.cashBal,r.cardBal)}</button>`}).join('')
+    ||`<div class="empty">환전한 것과 쓴 돈을 적으면 현금·카드 잔액이 차례로 계산돼요.</div>`;
   const ex=allExp().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at||0)-(a.at||0));
   $('exps').innerHTML=ex.length?ex.map(e=>{const sp=(e.split||[]).filter(mem),part=sp.length&&sp.length<n,who=part?sp.map(mname).map(esc).join('·'):'모두';
     return `<button class="card" style="text-align:left;cursor:pointer;width:100%" data-exp="${esc(e.id)}" type="button"><div class="top"><b>${esc(e.title||'지출')}</b><span class="amt">${e.cur==='KRW'?won(+e.amount||0):yen(+e.amount||0)}</span></div>
@@ -454,11 +490,13 @@ function renderTeam(){
 /* ---------- sheets ---------- */
 const dayOpts=(extra)=>[...DAYS.map(x=>({v:x.d,l:x.l})),...extra];
 const memOpts=()=>S.members.map(m=>({v:m.id,l:m.name}));
+const saveWallet=d=>db.doc('wallets/'+U.uid).set(d,{merge:true}).catch(fail);
 const SHEETS={
   exp(id){const e=allExp().find(x=>x.id===id)||{};return {title:id?'지출 고치기':'지출 추가',del:id?()=>del(e._col||'expenses',id):null,
     fields:[{k:'title',l:'무엇에 썼나요',t:'text',v:e.title||''},{k:'amount',l:'금액',t:'number',v:e.amount??''},
       {k:'cur',l:'통화',t:'select',o:[{v:'JPY',l:'엔 (¥)'},{v:'KRW',l:'원 (₩)'}],v:e.cur||'JPY'},
       {k:'payer',l:'누가 냈나요',t:'select',o:[{v:'fund_cash',l:'공금 엔화 현금'},{v:'fund_card',l:'공금 카드'},...memOpts().map(o=>({v:o.v,l:o.l+' (개인 돈)'}))],v:e.payer||'fund_cash'},
+      {k:'method',l:'개인 돈이면 뭘로 냈나요 (공금이면 비워 두세요)',t:'select',o:[{v:'',l:'선택 안 함'},{v:'card',l:'개인 카드'},{v:'cash',l:'개인 현금'},{v:'other',l:'기타 (원화 등)'}],v:e.method||''},
       {k:'split',l:'누구 몫인가요 (개인 돈으로 낸 건 체크된 사람만 볼 수 있어요)',t:'checks',o:memOpts(),v:e.split||S.members.map(m=>m.id)},
       {k:'date',l:'날짜',t:'select',o:dayOpts([{v:'pre',l:'여행 전'}]),v:e.date||(DAYS.find(x=>dayDiff(x.d)===0)?.d||'pre')},
       {k:'cat',l:'분류',t:'select',o:CATS.map(c=>({v:c,l:c})),v:e.cat||'식비'}],
@@ -470,7 +508,8 @@ const SHEETS={
       if(!fund&&!vis.includes(myMid))return '낸 사람이나 나눌 사람에 내가 들어 있어야 저장돼요';
       const col=fund?'fundexp':'expenses';
       const data={title:v.title.trim(),amount:+v.amount,cur:v.cur,payer:v.payer,split:v.split,date:v.date,cat:v.cat,at:e.at||Date.now()};
-      if(!fund)data.visible=vis;
+      if(!fund&&v.payer===myMid&&v.cur==='JPY'&&!v.method)return '내가 낸 거면 결제 수단을 골라 주세요';
+      if(!fund){data.visible=vis;data.method=v.method}
       const nid=id||newId(),ops=[put(col,nid,data)];
       if(id&&e._col&&e._col!==col)ops.push(del(e._col,id));
       return Promise.all(ops)}}},
@@ -530,12 +569,24 @@ const SHEETS={
     save:v=>{if(!v.title.trim())return '이름을 적어 주세요';if(!U)return '로그인이 풀렸어요';
       const url=v.url.trim();if(url&&!/^https?:\/\//i.test(url))return '링크는 http:// 또는 https://로 시작해야 해요';
       return put('tickets',id||newId(),{ownerUid:U.uid,title:v.title.trim(),kind:v.kind,day:v.day,time:v.time,url,memo:v.memo,img:v.img||'',at:t.at||Date.now()})}}},
-  wallet(){const w=S.wallet,m=myMid?mem(myMid):null;return {title:'내 개인 돈 (나만 보여요)',
-    fields:[{k:'cash',l:'개인 엔화 현금 (엔)',t:'number',v:w.cash??(m?.pCash||'')},{k:'card',l:'개인 엔화 카드 (엔)',t:'number',v:w.card??''}],
+  wallet(){const w=S.wallet,m=myMid?mem(myMid):null;return {title:'처음 가진 돈 (나만 보여요)',
+    fields:[{k:'cash',l:'처음 가지고 있던 엔화 현금 (엔)',n:'환전 기록으로 따로 적는 금액은 여기에 넣지 마세요.',t:'number',v:w.cash??(m?.pCash||'')},{k:'card',l:'처음 카드에 있던 엔 (엔)',t:'number',v:w.card??''}],
     save:v=>{if(!U)return '로그인이 풀렸어요';if(+v.cash<0||+v.card<0)return '0 이상으로 적어 주세요';
-      const ops=[put('wallets',U.uid,{cash:+v.cash||0,card:+v.card||0})];
+      const ops=[saveWallet({cash:+v.cash||0,card:+v.card||0})];
       if(m&&(m.pCash!==undefined||m.pCard!==undefined))ops.push(patch('members',myMid,{pCash:firebase.firestore.FieldValue.delete(),pCard:firebase.firestore.FieldValue.delete()}));
       return Promise.all(ops)}}},
+  myex(id){const l=(S.wallet.log||{})[id]||{};
+    return {title:id?'내 환전 고치기':'내 환전 기록',del:id?()=>saveWallet({log:{[id]:firebase.firestore.FieldValue.delete()}}):null,
+    fields:[{k:'date',l:'날짜',t:'date',v:l.date||isoToday()},{k:'rate100',l:'환율 (100엔당 원)',n:'예: 820.17',t:'number',v:l.rate100??''},
+      {k:'jpy',l:'환전한 엔',t:'number',v:l.jpy??''},{k:'to',l:'어디로',t:'select',o:[{v:'card',l:'카드에 충전'},{v:'cash',l:'현금으로'}],v:l.to||'card'}],
+    save:v=>{if(!(+v.rate100>0))return '환율을 적어 주세요';if(!(+v.jpy>0))return '환전한 엔을 적어 주세요';
+      return saveWallet({log:{[id||newId()]:{type:'exchange',date:v.date,rate100:+v.rate100,jpy:+v.jpy,to:v.to,at:l.at||Date.now()}}})}}},
+  mymove(id){const l=(S.wallet.log||{})[id]||{};
+    return {title:id?'내 이동 고치기':'내 현금↔카드 이동',del:id?()=>saveWallet({log:{[id]:firebase.firestore.FieldValue.delete()}}):null,
+    fields:[{k:'date',l:'날짜',t:'date',v:l.date||isoToday()},{k:'dir',l:'어느 쪽으로',t:'select',o:[{v:'card2cash',l:'카드 → 현금 (ATM 인출)'},{v:'cash2card',l:'현금 → 카드 (충전)'}],v:l.dir||'card2cash'},
+      {k:'jpy',l:'옮긴 엔',t:'number',v:l.jpy??''}],
+    save:v=>{if(!(+v.jpy>0))return '옮긴 엔을 적어 주세요';
+      return saveWallet({log:{[id||newId()]:{type:'move',date:v.date,dir:v.dir,jpy:+v.jpy,at:l.at||Date.now()}}})}}},
   chk(id){const c=S.checks.find(x=>x.id===id)||{};return {title:id?'준비물 고치기':'준비물 추가',del:id?()=>del('checks',id):null,
     fields:[{k:'text',l:'할 일 / 챙길 것',t:'text',v:c.text||''},{k:'group',l:'언제까지',t:'select',o:GROUPS.map(g=>({v:g.g,l:g.g})),v:c.group||'D-1'},
       {k:'scope',l:'누가',t:'select',o:[{v:'each',l:'각자 챙기기'},{v:'shared',l:'같이 (한 명만 하면 됨)'}],v:c.scope||'each'},
@@ -611,6 +662,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape')$('viewer').hidden=true});
 
 /* ---------- events ---------- */
 $('b-fund').onclick=()=>openSheet('fund');
+$('b-myex').onclick=()=>openSheet('myex');$('b-mymove').onclick=()=>openSheet('mymove');
+$('b-myspend').onclick=()=>{if(!myMid)return toast('관리자가 내 이름을 연결해야 적을 수 있어요');openSheet('exp','',{payer:myMid,split:[myMid],method:'card'})};
 $('b-collect').onclick=()=>openSheet('collect');$('b-exch').onclick=()=>openSheet('exch');$('b-move').onclick=()=>openSheet('move');$('b-tic').onclick=()=>openSheet('tic');
 $('b-budget').onclick=()=>openSheet('bud');
 $('b-exp').onclick=()=>S.members.length?openSheet('exp'):toast('멤버를 먼저 추가해 주세요');
@@ -622,9 +675,10 @@ $('b-copy').onclick=async()=>{const {mine}=money();
   const L=mine.rows.map(r=>r.v>0?`${mname(r.id)} → 나 ${won(r.v)}`:`나 → ${mname(r.id)} ${won(-r.v)}`);
   const t=L.length?'내 정산 (나고야 여행)\n'+L.join('\n'):'개인 돈으로 주고받을 게 없어요';
   try{await navigator.clipboard.writeText(t);toast('복사했어요')}catch(e){toast('복사하지 못했어요')}};
-document.addEventListener('click',e=>{const t=e.target.closest('[data-exp],[data-item],[data-mem],[data-bud],[data-chk],[data-day],[data-tick],[data-fl],[data-tic],[data-view],#b-wallet,#b-usebud');if(!t)return;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-exp],[data-item],[data-mem],[data-bud],[data-chk],[data-day],[data-tick],[data-fl],[data-tic],[data-view],[data-my],#b-wallet,#b-usebud');if(!t)return;
   if(t.id==='b-wallet')openSheet('wallet');
   else if(t.dataset.fl){const l=S.fundlog.find(x=>x.id===t.dataset.fl);openSheet({collect:'collect',exchange:'exch',move:'move'}[l?.type]||'collect',t.dataset.fl)}
+  else if(t.dataset.my)openSheet(S.wallet.log?.[t.dataset.my]?.type==='move'?'mymove':'myex',t.dataset.my);
   else if(t.dataset.tic)openSheet('tic',t.dataset.tic);else if(t.dataset.view)showPhoto(t.dataset.view);
   else if(t.dataset.exp)openSheet('exp',t.dataset.exp);else if(t.dataset.item)openSheet('item',t.dataset.item);else if(t.dataset.mem)openSheet('mem',t.dataset.mem);
   else if(t.dataset.bud)openSheet('bud',t.dataset.bud);else if(t.dataset.chk)openSheet('chk',t.dataset.chk);
