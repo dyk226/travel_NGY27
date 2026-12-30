@@ -85,14 +85,17 @@ tr.click{cursor:pointer}
 .days button small{display:block;font-size:13px;color:var(--mute)}
 .days button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--bg)}
 .days button[aria-pressed=true] small{color:inherit}
-.tl{position:relative;margin-top:14px;display:grid;gap:0}
+.tl{position:relative;margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 .stop{display:grid;grid-template-columns:3.6em 18px minmax(0,1fr);gap:10px}
 .stop .tm{font-weight:700;text-align:right;padding-top:12px;font-size:15px}
 .stop .dot{position:relative}
 .stop .dot::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--line)}
 .stop .dot::after{content:"";position:absolute;left:3px;top:17px;width:12px;height:12px;border-radius:50%;background:var(--c,var(--teal));border:2px solid var(--bg)}
 .stop .card{margin:6px 0}
-.leg{grid-column:3;font-size:14px;margin:-2px 0 2px}
+.leg{font-size:14px;line-height:1.45;padding:2px 0 4px;text-align:left;word-break:keep-all;overflow-wrap:anywhere}
+.leg a{display:inline-block;padding:4px 0}
+.tday{margin-top:12px;font-size:18px}
+.kv{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0}
 .form{display:grid;gap:12px}
 label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
 input[type=text],input[type=number],input[type=time],input[type=date],select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:16px;color:var(--ink)}
@@ -180,7 +183,8 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal);margin:0}
 </div>
 <div class="blk">
 <div class="row"><h3>멤버별 챙길 돈</h3><span class="muted">줄을 누르면 고칠 수 있어요</span></div>
-<div class="tbl"><table><thead><tr><th>이름</th><th>낸 공금</th><th class="n">개인 엔화 현금</th><th class="n">개인 카드</th><th class="n">총 예산</th></tr></thead><tbody id="ppl"></tbody></table></div>
+<div class="tbl"><table><thead><tr><th>이름</th><th class="n">낸 공금</th></tr></thead><tbody id="ppl"></tbody></table></div>
+<div id="myWallet"></div>
 </div>
 <div class="blk">
 <div class="row"><h3>지출 기록</h3><button class="btn p" id="b-exp" type="button">지출 추가</button></div>
@@ -293,7 +297,7 @@ const DAYS=[{d:'2027-01-04',l:'1/4 (월)',t:'1일차'},{d:'2027-01-05',l:'1/5 (�
 const TYPES={항공:'#5b6ee1',이동:'#8a8f98',숙소:'#1f6f67',관광:'#2f6fdb',식당:'#e08a00',카페:'#a0663c',쇼핑:'#b5469b',기타:'#6b625c'};
 const CATS=['식비','교통','입장료','쇼핑','숙소','기타'];
 const GROUPS=[{g:'D-90~30',due:'2026-12-05'},{g:'D-15',due:'2026-12-20'},{g:'D-7',due:'2026-12-28'},{g:'D-3',due:'2027-01-01'},{g:'D-1',due:'2027-01-03'},{g:'D-Day',due:'2027-01-04'},{g:'있으면 좋은 것',due:''}];
-const S={settings:{},members:[],expenses:[],items:[],checks:[],budget:[],fundlog:[],fundexp:[],tickets:[]};
+const S={settings:{},members:[],expenses:[],items:[],checks:[],budget:[],fundlog:[],fundexp:[],tickets:[],wallet:{}};
 let db=null,ro=false,tab='money',day=DAYS[0].d,cur=null,loaded=new Set(),unsubs=[];
 const COLS=['members','items','checks','budget','fundlog','fundexp'];
 const isoToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -367,7 +371,12 @@ function renderMoney(){
     <div class="tr" style="margin-top:10px"><span>1인당 약</span><span class="amt">${yen(bp.jpy)} ≈ ${won(bp.krw)}</span></div>
     <div class="acts"><button class="btn s t" id="b-usebud" type="button">${won(Math.ceil(bp.krw/10000)*10000)}으로 공금 걷기 시작</button></div>`
     :`<div class="empty">예: 식비 1인 ¥8,000 · 교통 1인 ¥3,000 · 간식 전체 ¥4,000</div>`;
-  $('ppl').innerHTML=S.members.map(m=>{const pc=+m.pCash||0,pk=+m.pCard||0,c=F.contrib[m.id]||0;return `<tr class="click" data-mem="${esc(m.id)}"><td><b>${esc(m.name)}</b></td><td>${c?won(c):'<span class="chip y">아직</span>'}</td><td class="n">${yen(pc)}</td><td class="n">${won(pk)}</td><td class="n">${won(c+pc*rate/100+pk)}</td></tr>`}).join('')||`<tr><td colspan="5" class="muted">멤버를 추가해 주세요.</td></tr>`;
+  $('ppl').innerHTML=S.members.map(m=>{const c=F.contrib[m.id]||0;return `<tr class="click" data-mem="${esc(m.id)}"><td><b>${esc(m.name)}</b></td><td class="n">${c?won(c):'<span class="chip y">아직</span>'}</td></tr>`}).join('')||`<tr><td colspan="2" class="muted">멤버를 추가해 주세요.</td></tr>`;
+  const w=S.wallet,cash=+w.cash||0,card=+w.card||0,myC=myMid?(F.contrib[myMid]||0):0;
+  $('myWallet').innerHTML=`<div class="card" style="margin-top:12px"><div class="top"><b>내 개인 돈 <span class="chip">나만 보여요</span></b><button class="btn s" id="b-wallet" type="button">${cash||card?'수정':'입력'}</button></div>
+    <div class="kv"><span>개인 엔화 현금</span><b>${yen(cash)}</b></div><div class="kv"><span>개인 엔화 카드</span><b>${yen(card)}</b></div>
+    <div class="kv"><span>합계</span><b>${yen(cash+card)}${rate?' ≈ '+won((cash+card)*rate/100):''}</b></div>
+    ${myMid&&rate?`<div class="muted">낸 공금까지 합친 내 총 예산 약 ${won(myC+(cash+card)*rate/100)}</div>`:''}</div>`;
   const ex=allExp().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at||0)-(a.at||0));
   $('exps').innerHTML=ex.length?ex.map(e=>{const sp=(e.split||[]).filter(mem),part=sp.length&&sp.length<n,who=part?sp.map(mname).map(esc).join('·'):'모두';
     return `<button class="card" style="text-align:left;cursor:pointer;width:100%" data-exp="${esc(e.id)}" type="button"><div class="top"><b>${esc(e.title||'지출')}</b><span class="amt">${e.cur==='KRW'?won(+e.amount||0):yen(+e.amount||0)}</span></div>
@@ -395,7 +404,7 @@ function renderPlan(){
   if(!list.length)h+=`<div class="empty" style="margin-top:12px">${day?'아직 일정이 없어요. ‘장소 추가’로 채워 보세요.':'가 보고 싶은 가게나 장소를 적어 두고, 날짜가 정해지면 ‘수정’에서 날짜를 골라 주세요.'}</div>`;
   else{
     h+='<div class="tl">'+list.map((it,k)=>{const nx=list.slice(k+1).find(i=>i.place);
-      const leg=day&&it.place&&nx&&k<list.length-1?`<div></div><div class="dot" style="--c:transparent"></div><div class="leg"><a target="_blank" rel="noopener" href="${esc(dirUrl(it.place,nx.place,'transit'))}">다음 장소까지 대중교통 길찾기</a></div>`:'';
+      const leg=day&&it.place&&nx&&k<list.length-1?`<div class="leg"><a target="_blank" rel="noopener" href="${esc(dirUrl(it.place,nx.place,'transit'))}">↓ 다음 장소까지 대중교통 길찾기</a></div>`:'';
       return `<div class="stop"><div class="tm">${esc(it.time||'')}</div><div class="dot" style="--c:${TYPES[it.type]||TYPES.기타}"></div>
       <div class="card"><div class="top"><b>${esc(it.title||'이름 없음')}</b><span class="chip" style="color:${TYPES[it.type]||TYPES.기타}">${esc(it.type||'기타')}</span></div>
       ${it.memo?`<div class="muted" style="white-space:pre-wrap">${esc(it.memo)}</div>`:''}
@@ -479,10 +488,10 @@ const SHEETS={
   mem(id){const m=S.members.find(x=>x.id===id)||{};const fs=S.settings.flights||[];
     const fo=d=>[{v:'',l:'미정'},...fs.filter(f=>f.dir===d).map(f=>({v:f.code,l:`${f.code} ${f.from} ${f.dep} → ${f.to}`}))];
     return {title:id?'멤버 고치기':'멤버 추가',del:id&&S.members.length>1?()=>del('members',id):null,
-    fields:[{k:'name',l:'이름',t:'text',v:m.name||''},{k:'pCash',l:'개인 엔화 현금 (엔)',t:'number',v:m.pCash??''},{k:'pCard',l:'개인 카드로 쓸 예산 (원)',t:'number',v:m.pCard??''},
+    fields:[{k:'name',l:'이름',t:'text',v:m.name||''},
       {k:'outFlight',l:'가는 비행기',t:'select',o:fo('out'),v:m.outFlight||''},{k:'inFlight',l:'오는 비행기',t:'select',o:fo('in'),v:m.inFlight||''}],
     save:v=>{if(!v.name.trim())return '이름을 적어 주세요';
-      return put('members',id||newId(),{name:v.name.trim(),pCash:+v.pCash||0,pCard:+v.pCard||0,outFlight:v.outFlight,inFlight:v.inFlight,order:m.order??Date.now()})}}},
+      return put('members',id||newId(),{name:v.name.trim(),outFlight:v.outFlight,inFlight:v.inFlight,order:m.order??Date.now()})}}},
   bud(id){const l=S.budget.find(x=>x.id===id)||{};return {title:id?'예상 항목 고치기':'예상 항목 추가',del:id?()=>del('budget',id):null,
     fields:[{k:'name',l:'항목',t:'text',v:l.name||''},{k:'jpy',l:'금액 (엔)',t:'number',v:l.jpy??''},{k:'per',l:'기준',t:'select',o:[{v:'p',l:'1인당'},{v:'g',l:'전체 합계'}],v:l.per||'p'}],
     save:v=>{if(!v.name.trim())return '항목 이름을 적어 주세요';return put('budget',id||newId(),{name:v.name.trim(),jpy:+v.jpy||0,per:v.per,order:l.order??Date.now()})}}},
@@ -513,12 +522,20 @@ const SHEETS={
     return {title:id?'티켓 고치기':'티켓 추가',del:id?()=>del('tickets',id):null,
     fields:[{k:'title',l:'이름 (예: 지브리파크 입장권)',t:'text',v:t.title||''},
       {k:'kind',l:'종류',t:'select',o:['항공','숙소','입장권','교통','기타'].map(x=>({v:x,l:x})),v:t.kind||'입장권'},
+      {k:'day',l:'언제 쓰나요',t:'select',o:[{v:'',l:'날짜 미정'},{v:'pre',l:'여행 전'},...DAYS.map(x=>({v:x.d,l:x.l}))],v:t.day||''},
+      {k:'time',l:'시간 (선택)',t:'time',v:t.time||''},
       {k:'url',l:'링크 (예약 페이지, 모바일 티켓 주소)',t:'text',v:t.url||''},
       {k:'memo',l:'메모',t:'textarea',v:t.memo||''},
       {k:'img',l:'사진 (QR, 예약 화면 캡처)',t:'photo',v:t.img||''}],
     save:v=>{if(!v.title.trim())return '이름을 적어 주세요';if(!U)return '로그인이 풀렸어요';
       const url=v.url.trim();if(url&&!/^https?:\/\//i.test(url))return '링크는 http:// 또는 https://로 시작해야 해요';
-      return put('tickets',id||newId(),{ownerUid:U.uid,title:v.title.trim(),kind:v.kind,url,memo:v.memo,img:v.img||'',at:t.at||Date.now()})}}},
+      return put('tickets',id||newId(),{ownerUid:U.uid,title:v.title.trim(),kind:v.kind,day:v.day,time:v.time,url,memo:v.memo,img:v.img||'',at:t.at||Date.now()})}}},
+  wallet(){const w=S.wallet,m=myMid?mem(myMid):null;return {title:'내 개인 돈 (나만 보여요)',
+    fields:[{k:'cash',l:'개인 엔화 현금 (엔)',t:'number',v:w.cash??(m?.pCash||'')},{k:'card',l:'개인 엔화 카드 (엔)',t:'number',v:w.card??''}],
+    save:v=>{if(!U)return '로그인이 풀렸어요';if(+v.cash<0||+v.card<0)return '0 이상으로 적어 주세요';
+      const ops=[put('wallets',U.uid,{cash:+v.cash||0,card:+v.card||0})];
+      if(m&&(m.pCash!==undefined||m.pCard!==undefined))ops.push(patch('members',myMid,{pCash:firebase.firestore.FieldValue.delete(),pCard:firebase.firestore.FieldValue.delete()}));
+      return Promise.all(ops)}}},
   chk(id){const c=S.checks.find(x=>x.id===id)||{};return {title:id?'준비물 고치기':'준비물 추가',del:id?()=>del('checks',id):null,
     fields:[{k:'text',l:'할 일 / 챙길 것',t:'text',v:c.text||''},{k:'group',l:'언제까지',t:'select',o:GROUPS.map(g=>({v:g.g,l:g.g})),v:c.group||'D-1'},
       {k:'scope',l:'누가',t:'select',o:[{v:'each',l:'각자 챙기기'},{v:'shared',l:'같이 (한 명만 하면 됨)'}],v:c.scope||'each'},
@@ -560,9 +577,10 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSheet()});
 
 function renderTickets(){
   const el=$('ticList');if(!el)return;
-  const ts=S.tickets.slice().sort((a,b)=>(b.at||0)-(a.at||0));
-  el.innerHTML=ts.length?ts.map(t=>{const ok=/^https?:\/\//i.test(t.url||''),im=/^data:image\//.test(t.img||'');
-    return `<div class="card"><div class="top"><b>${esc(t.title||'티켓')}</b><span class="chip">${esc(t.kind||'기타')}</span></div>
+  const key=t=>(t.day==='pre'?'0':t.day||'9')+' '+(t.time||'99:99');
+  const ts=S.tickets.slice().sort((a,b)=>key(a).localeCompare(key(b))||(a.at||0)-(b.at||0));
+  el.innerHTML=ts.length?ts.map((t,k)=>{const head=!k||(ts[k-1].day||'')!==(t.day||'')?`<h3 class="tday">${t.day?esc(dayLabel(t.day)):'날짜 미정'}</h3>`:'';const ok=/^https?:\/\//i.test(t.url||''),im=/^data:image\//.test(t.img||'');
+    return head+`<div class="card"><div class="top"><b>${t.time?esc(t.time)+' · ':''}${esc(t.title||'티켓')}</b><span class="chip">${esc(t.kind||'기타')}</span></div>
     ${im?`<img class="tpic" src="${esc(t.img)}" alt="" data-view="${esc(t.id)}">`:''}
     ${t.memo?`<div class="muted" style="white-space:pre-wrap">${esc(t.memo)}</div>`:''}
     <div class="acts" style="justify-content:flex-start">${ok?`<a class="btn s t" target="_blank" rel="noopener noreferrer" href="${esc(t.url)}">링크 열기</a>`:''}${im?`<button class="btn s" type="button" data-view="${esc(t.id)}">사진 크게</button>`:''}<button class="btn s" type="button" data-tic="${esc(t.id)}">수정</button></div></div>`}).join('')
@@ -604,8 +622,9 @@ $('b-copy').onclick=async()=>{const {mine}=money();
   const L=mine.rows.map(r=>r.v>0?`${mname(r.id)} → 나 ${won(r.v)}`:`나 → ${mname(r.id)} ${won(-r.v)}`);
   const t=L.length?'내 정산 (나고야 여행)\n'+L.join('\n'):'개인 돈으로 주고받을 게 없어요';
   try{await navigator.clipboard.writeText(t);toast('복사했어요')}catch(e){toast('복사하지 못했어요')}};
-document.addEventListener('click',e=>{const t=e.target.closest('[data-exp],[data-item],[data-mem],[data-bud],[data-chk],[data-day],[data-tick],[data-fl],[data-tic],[data-view],#b-usebud');if(!t)return;
-  if(t.dataset.fl){const l=S.fundlog.find(x=>x.id===t.dataset.fl);openSheet({collect:'collect',exchange:'exch',move:'move'}[l?.type]||'collect',t.dataset.fl)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-exp],[data-item],[data-mem],[data-bud],[data-chk],[data-day],[data-tick],[data-fl],[data-tic],[data-view],#b-wallet,#b-usebud');if(!t)return;
+  if(t.id==='b-wallet')openSheet('wallet');
+  else if(t.dataset.fl){const l=S.fundlog.find(x=>x.id===t.dataset.fl);openSheet({collect:'collect',exchange:'exch',move:'move'}[l?.type]||'collect',t.dataset.fl)}
   else if(t.dataset.tic)openSheet('tic',t.dataset.tic);else if(t.dataset.view)showPhoto(t.dataset.view);
   else if(t.dataset.exp)openSheet('exp',t.dataset.exp);else if(t.dataset.item)openSheet('item',t.dataset.item);else if(t.dataset.mem)openSheet('mem',t.dataset.mem);
   else if(t.dataset.bud)openSheet('bud',t.dataset.bud);else if(t.dataset.chk)openSheet('chk',t.dataset.chk);
@@ -662,7 +681,7 @@ async function login(){
 
 function stopApp(){
   unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];appStarted=false;loaded=new Set();
-  COLS.forEach(c=>S[c]=[]);S.expenses=[];S.tickets=[];S.settings={};Users=[];
+  COLS.forEach(c=>S[c]=[]);S.expenses=[];S.tickets=[];S.wallet={};S.settings={};Users=[];
 }
 
 async function onUser(u){
@@ -671,32 +690,33 @@ async function onUser(u){
   if(!u){gate('login');return}
   isAdmin=!!CFG.adminEmail&&(u.email||'').toLowerCase()===String(CFG.adminEmail).trim().toLowerCase();
   gate('loading');
-  const ref=db.doc('users/'+u.uid);
-  try{
-    const s=await ref.get();
-    if(!s.exists)await ref.set({name:u.displayName||'',email:u.email||'',photo:u.photoURL||'',status:isAdmin?'approved':'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-    else if(isAdmin&&s.data().status!=='approved')await ref.update({status:'approved'});
-  }catch(e){
-    gate('error',e?.code==='permission-denied'?'접근 규칙에 막혔어요. Firestore 규칙을 게시했는지, 규칙 안의 이메일이 맞는지 확인해 주세요.':'계정 정보를 저장하지 못했어요. ('+(e?.code||'오류')+')');
-    return;
-  }
-  userUnsub=ref.onSnapshot(s=>{
-    const d=s.exists?s.data():{},st=d.status||'pending',mid=d.memberId||null;
+  const ref=db.doc('users/'+u.uid);let made=false,fixed=false;
+  const wait=setTimeout(()=>{if(!appStarted&&!navigator.onLine)gate('error','이 기기에 저장된 내용이 아직 없어요. 인터넷에 연결해서 한 번 열어 주세요.')},8000);
+  const fail2=e=>gate('error',e?.code==='permission-denied'?'접근 규칙에 막혔어요. Firestore 규칙을 게시했는지, 규칙 안의 이메일이 맞는지 확인해 주세요.':'계정 정보를 불러오지 못했어요. ('+(e?.code||'오류')+')');
+  const stop=ref.onSnapshot({includeMetadataChanges:true},s=>{
+    if(!s.exists){
+      if(s.metadata.fromCache||made)return;
+      made=true;ref.set({name:u.displayName||'',email:u.email||'',photo:u.photoURL||'',status:isAdmin?'approved':'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(fail2);
+      return;
+    }
+    const d=s.data(),st=d.status||'pending',mid=d.memberId||null;
+    if(isAdmin&&st!=='approved'&&!s.metadata.fromCache&&!fixed){fixed=true;ref.update({status:'approved'}).catch(fail2);return}
     if(st==='approved'){
       if(!appStarted){myMid=mid;appStarted=true;gate('app');startApp()}
       else if(mid!==myMid){stopApp();myMid=mid;appStarted=true;startApp()}
     }else{if(appStarted)stopApp();myMid=null;gate(st==='blocked'?'blocked':'pending')}
-  },e=>gate('error','계정 정보를 읽지 못했어요. ('+(e?.code||'오류')+')'));
+  },fail2);
+  userUnsub=()=>{clearTimeout(wait);stop()};
 }
 
 function startApp(){
-  showTab();banner('불러오는 중이에요…');renderAll();connect();
+  showTab();banner(navigator.onLine?'불러오는 중이에요…':'오프라인이에요. 마지막으로 저장된 내용을 보여 드려요.');renderAll();connect();
   if(isAdmin)unsubs.push(db.collection('users').onSnapshot(s=>{Users=s.docs.map(d=>({id:d.id,...d.data()}));renderAdmin()},()=>{}));
 }
 
 function connect(){
-  const total=COLS.length+3,fresh=new Set();
-  const t=setTimeout(()=>{if(fresh.size<total)banner('연결이 느려요. 보이는 내용이 최신이 아닐 수 있어요.')},8000);
+  const total=COLS.length+4,fresh=new Set();
+  const t=setTimeout(()=>{if(fresh.size<total)banner(navigator.onLine?'연결이 느려요. 보이는 내용이 최신이 아닐 수 있어요.':'오프라인이에요. 마지막으로 저장된 내용을 보여 드려요.')},8000);
   unsubs.push(()=>clearTimeout(t));
   const ok=k=>{fresh.add(k);if(fresh.size>=total){clearTimeout(t);banner('')}};
   const err=e=>banner(e?.code==='permission-denied'?'권한이 없어요. 관리자 승인을 확인해 주세요.':'일부 내용을 불러오지 못했어요.');
@@ -713,6 +733,8 @@ function connect(){
     S.expenses=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)ok('expenses');renderAll();
   },err));
   else ok('expenses');
+  /* 개인 돈: 내 것만 읽어요 */
+  unsubs.push(db.doc('wallets/'+U.uid).onSnapshot(opt,s=>{S.wallet=s.exists?{...s.data()}:{};if(!s.metadata.fromCache)ok('wallet');renderAll()},err));
   /* 티켓: 내가 올린 것만 읽어요 */
   unsubs.push(db.collection('tickets').where('ownerUid','==',U.uid).onSnapshot(opt,s=>{
     S.tickets=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)ok('tickets');renderAll();
@@ -768,13 +790,14 @@ $('importFile').onchange=async e=>{
 };
 
 /* ---------- start ---------- */
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(!fbOK()){
   gate('error',window.firebase?'Firebase 설정값이 아직 비어 있어요. config.js에 붙여 넣어 주세요.':'Firebase를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
 }else{
   firebase.initializeApp(CFG.firebase);auth=firebase.auth();db=firebase.firestore();
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   gate('loading');
-  auth.getRedirectResult().catch(()=>{});
+  if(navigator.onLine)auth.getRedirectResult().catch(()=>{});
   auth.onAuthStateChanged(onUser);
 }
 
